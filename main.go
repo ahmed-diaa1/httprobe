@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -195,9 +196,11 @@ func main() {
 	var outputWG sync.WaitGroup
 	outputWG.Add(1)
 	go func() {
+		var lines []string
 		for o := range output {
-			fmt.Println(o)
+			lines = append(lines, o)
 		}
+		writeResults(os.Stdout, lines)
 		outputWG.Done()
 	}()
 
@@ -263,6 +266,16 @@ func main() {
 
 	// Wait until the output waitgroup is done
 	outputWG.Wait()
+}
+
+// writeResults prints the results in a stable order. They arrive in the order
+// the probes finish, which changes from run to run, so sorting here means the
+// same input gives the same file every time.
+func writeResults(w io.Writer, lines []string) {
+	sort.Strings(lines)
+	for _, line := range lines {
+		fmt.Fprintln(w, line)
+	}
 }
 
 // formatResult renders one line of output, or returns "" when the status

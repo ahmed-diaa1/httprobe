@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -80,5 +81,18 @@ func TestParseStatusSet(t *testing.T) {
 	}
 	if set, err := parseStatusSet(""); err != nil || !set.empty() {
 		t.Errorf("empty list should give an empty set, got %v %v", set, err)
+	}
+}
+
+func TestWriteResultsSorts(t *testing.T) {
+	var buf bytes.Buffer
+	writeResults(&buf, []string{
+		"https://b.example",
+		"http://a.example",
+		"https://a.example",
+	})
+	want := "http://a.example\nhttps://a.example\nhttps://b.example\n"
+	if buf.String() != want {
+		t.Errorf("output =\n%s\nwant\n%s", buf.String(), want)
 	}
 }

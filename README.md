@@ -2,11 +2,34 @@
 
 Take a list of domains and probe for working http and https servers.
 
-## Install
+**This is a fork of [tomnomnom/httprobe](https://github.com/tomnomnom/httprobe).** The tool is Tom Hudson's ([@tomnomnom](https://github.com/tomnomnom)). The changes described below are the only difference from upstream master.
+
+## Why this fork exists
+
+Upstream's newest release is v0.2, tagged in 2022, and two fixes have been sitting on master untagged since then: domains with uppercase letters are lowercased before probing, and `--prefer-https` actually works. `go install github.com/tomnomnom/httprobe@latest` resolves to v0.2, so anyone installing the usual way still gets the 2022 code without either fix. This fork is tagged v0.3.0 and carries both of them, plus the two changes below.
+
+## What this fork changes
+
+**Status codes, and filtering on them.** `-status-code` prints the code after the URL, `-mc` keeps only the codes you name, and `-fc` drops the ones you don't want. Before this, a 200 and a 403 looked identical in the output.
 
 ```
-▶ go install github.com/tomnomnom/httprobe@latest
+▶ cat domains.txt | httprobe -status-code -mc 200,301
+https://example.com [200]
+http://example.com [301]
 ```
+
+**Stable output order.** Results used to be printed in the order the probes finished, so two runs over the same input gave two different files. They are sorted now, which makes a diff between two runs mean something.
+
+## Install
+
+Binaries for linux, macOS and windows are on the [releases page](https://github.com/ad7693334-maker/httprobe/releases). To build from source:
+
+```
+▶ git clone https://github.com/ad7693334-maker/httprobe
+▶ cd httprobe && go build
+```
+
+The module path is still `github.com/tomnomnom/httprobe`, so `go install github.com/tomnomnom/httprobe@latest` installs upstream's v0.2, not this fork.
 
 ## Basic Usage
 
