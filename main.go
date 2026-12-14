@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,37 @@ func (p *probeArgs) Set(val string) error {
 
 func (p probeArgs) String() string {
 	return strings.Join(p, ",")
+}
+
+// statusSet is a set of HTTP status codes taken from the command line.
+type statusSet map[int]bool
+
+func (s statusSet) empty() bool {
+	return len(s) == 0
+}
+
+func (s statusSet) contains(code int) bool {
+	return s[code]
+}
+
+// parseStatusSet reads a comma separated list like "200,301,403".
+func parseStatusSet(list string) (statusSet, error) {
+	set := statusSet{}
+	for _, part := range strings.Split(list, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		code, err := strconv.Atoi(part)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a status code", part)
+		}
+		if code < 100 || code > 599 {
+			return nil, fmt.Errorf("%d is not an HTTP status code", code)
+		}
+		set[code] = true
+	}
+	return set, nil
 }
 
 func main() {
@@ -52,7 +84,26 @@ func main() {
 	var method string
 	flag.StringVar(&method, "method", "GET", "HTTP method to use")
 
+	// status code output and filtering
+	var showStatus bool
+	flag.BoolVar(&showStatus, "status-code", false, "print the HTTP status code after each URL")
+	var matchCodes string
+	flag.StringVar(&matchCodes, "mc", "", "only print URLs with one of these status codes (200,301)")
+	var filterCodes string
+	flag.StringVar(&filterCodes, "fc", "", "skip URLs with one of these status codes (404,500)")
+
 	flag.Parse()
+
+	match, err := parseStatusSet(matchCodes)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "-mc: %v\n", err)
+		os.Exit(1)
+	}
+	filter, err := parseStatusSet(filterCodes)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "-fc: %v\n", err)
+		os.Exit(1)
+	}
 
 	// make an actual time.Duration out of the timeout
 	timeout := time.Duration(to * 1000000)
@@ -96,8 +147,10 @@ func main() {
 
 				// always try HTTPS first
 				withProto := "https://" + url
-				if isListening(client, withProto, method) {
-					output <- withProto
+				if code, ok := probe(client, withProto, method); ok {
+					if line := formatResult(withProto, code, showStatus, match, filter); line != "" {
+						output <- line
+					}
 
 					// skip trying HTTP if --prefer-https is set
 					if preferHTTPS {
@@ -120,8 +173,10 @@ func main() {
 		go func() {
 			for url := range httpURLs {
 				withProto := "http://" + url
-				if isListening(client, withProto, method) {
-					output <- withProto
+				if code, ok := probe(client, withProto, method); ok {
+					if line := formatResult(withProto, code, showStatus, match, filter); line != "" {
+						output <- line
+					}
 					continue
 				}
 			}
@@ -210,11 +265,26 @@ func main() {
 	outputWG.Wait()
 }
 
-func isListening(client *http.Client, url, method string) bool {
+// formatResult renders one line of output, or returns "" when the status
+// filters drop this URL.
+func formatResult(url string, status int, showStatus bool, match, filter statusSet) string {
+	if !match.empty() && !match.contains(status) {
+		return ""
+	}
+	if filter.contains(status) {
+		return ""
+	}
+	if showStatus {
+		return fmt.Sprintf("%s [%d]", url, status)
+	}
+	return url
+}
 
+// probe reports whether url answers, and with which status code.
+func probe(client *http.Client, url, method string) (int, bool) {
 	req, err := http.NewRequest(method, url, nil)
 	if err != nil {
-		return false
+		return 0, false
 	}
 
 	req.Header.Add("Connection", "close")
@@ -227,8 +297,8 @@ func isListening(client *http.Client, url, method string) bool {
 	}
 
 	if err != nil {
-		return false
+		return 0, false
 	}
 
-	return true
+	return resp.StatusCode, true
 }
