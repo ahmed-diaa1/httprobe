@@ -22,10 +22,10 @@ http://example.com [301]
 
 ## Install
 
-Binaries for linux, macOS and windows are on the [releases page](https://github.com/ad7693334-maker/httprobe/releases). To build from source:
+Binaries for linux, macOS and windows are on the [releases page](https://github.com/ahmed-diaa-cyber/httprobe/releases). To build from source:
 
 ```
-▶ git clone https://github.com/ad7693334-maker/httprobe
+▶ git clone https://github.com/ahmed-diaa-cyber/httprobe
 ▶ cd httprobe && go build
 ```
 
